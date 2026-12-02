@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chor">
@@ -11,7 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Chorverwaltung</title>
-<style>
+<style>*{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
 :root{--fh:52px;--bg:#f4f1ee;--card:#fff;--fg:#1d1b1a;--mute:#76706b;--acc:#7a2e3a;--line:#e3ddd8;--on:#2f7d4f;--danger:#c0392b;--hl:#fff0cf;--hlb:#e0a030;--g1:#ffe49a;--g2:#e4e8ee;--g3:#f4d3b4;--abs:#fff1b8;--absb:#e5c964;--away:#f5cfca;--awayb:#e0958c;--und:#d9e4f2;--undb:#9db5d3;--gr:#dcf0e0;--grb:#7fc08f}
 @media(prefers-color-scheme:dark){:root{--bg:#161413;--card:#232020;--fg:#f1ece8;--mute:#a39b95;--acc:#c9586a;--line:#38332f;--on:#3a9a62;--danger:#e5675a;--hl:#4a3a18;--hlb:#d9a441;--g1:#5c4a14;--g2:#3d424a;--g3:#583c25;--abs:#4f4318;--absb:#8a7424;--away:#5a2b28;--awayb:#8f4a44;--und:#2f3d50;--undb:#52708f;--gr:#1f3a28;--grb:#3f7a52}}
 *{box-sizing:border-box}
@@ -153,7 +154,9 @@ tr.r1 td:last-child,tr.r2 td:last-child,tr.r3 td:last-child{border-radius:0 8px 
   <button data-t="jubilaeen"><span>🎂</span>Jubiläen<i class="dot"></i></button>
   <button data-t="sicherung"><span>⚙️</span>Einstellungen</button>
 </nav>
-<script>
+<script>['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
+document.addEventListener('dblclick',e=>e.preventDefault());
+
 const KEY='chor-data-v1';
 const VOICES=['Sopran','Alt','Tenor','Bass'];
 const TYPES={probe:'Probe',konzert:'Konzert',gottesdienst:'Gottesdienst'};
