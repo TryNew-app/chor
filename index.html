@@ -61,10 +61,18 @@ nav button.on{background:var(--acc);color:#fff;font-weight:600}
 .chip.away{background:var(--away);border-color:var(--awayb)}
 .chip.und{background:var(--und);border-color:var(--undb)}
 /* Stimmgruppen nebeneinander (Optik wie in der Orchester-App) */
-.igrid{display:grid;grid-template-columns:1fr;gap:12px;align-items:start;margin-top:10px}
+.toprow{display:flex;gap:10px;margin:10px 0}
+.toprow .btn{margin:0}
+.btn.subbtn{background:#fff;color:var(--acc);border:2px solid var(--acc);font-weight:600}
+.redline{border:0;border-top:3px solid var(--acc);margin:26px 0 0}
+.subvoice{margin:12px 0 2px}.subvoice:first-child{margin-top:0}
+.subcard .ig{background:var(--bg)}
+.subplus{width:100%;margin:auto 0 2px;font-size:20px;line-height:1;min-height:34px}
+.igrid{display:grid;grid-template-columns:1fr;gap:12px;align-items:stretch;margin-top:10px}
 @media(min-width:560px){.igrid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:760px){.igrid{grid-template-columns:repeat(4,1fr)}}
-.ig{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;background:var(--card);border-radius:12px;padding:8px 8px 6px;margin:0;min-width:0}
+.ig{display:flex;flex-direction:column;background:var(--card);border-radius:12px;padding:8px 8px 6px;margin:0;min-width:0}
+.ig .ichips{margin-bottom:6px}
 .ih{display:flex;align-items:center;gap:6px;margin:0 2px 6px;font-size:16px;min-height:32px;flex-wrap:wrap}
 .ih .sp{line-height:1.15;overflow-wrap:anywhere;flex:1 1 auto}
 .ih .cnt{color:var(--mute);font-size:14px;white-space:nowrap}
@@ -183,17 +191,20 @@ function normMember(m){
   m.name=(m.first+' '+m.last).trim();
   return m;
 }
-const normGig=g=>{const n={title:'',location:'',note:'',times:[],pieces:[],pids:[],present:[],undecided:[],no:[],...g};delete n.away;['present','undecided','no','pieces','pids','times'].forEach(k=>{if(!Array.isArray(n[k]))n[k]=[]});while(n.pids.length<n.pieces.length)n.pids.push('');n.pids.length=n.pieces.length;return n};
+const normSub=x=>({id:x.id,first:x.first||'',last:x.last||'',voice:VOICES.includes(x.voice)?x.voice:VOICES[0],joined:x.joined||'',left:x.left||''});
+const normGig=g=>{const n={title:'',location:'',note:'',times:[],pieces:[],pids:[],present:[],undecided:[],no:[],subs:[],...g};if(!Array.isArray(n.subs))n.subs=[];delete n.away;['present','undecided','no','pieces','pids','times'].forEach(k=>{if(!Array.isArray(n[k]))n[k]=[]});while(n.pids.length<n.pieces.length)n.pids.push('');n.pids.length=n.pieces.length;return n};
 const normSettings=s=>{const n={name:'',founded:'',probeMin:120,org:'',place:'',time:'',contact:'',conductors:[],...(s||{})};n.probeMin=+n.probeMin>0?+n.probeMin:120;if(!Array.isArray(n.conductors))n.conductors=[];n.conductors=n.conductors.map(c=>({name:'',from:'',to:'',...c}));return n};
 const normEvent=e=>{const n={present:[],away:[],pieces:[],title:'',type:'probe',cancelled:false,...e};if(!Array.isArray(n.present))n.present=[];if(!Array.isArray(n.away))n.away=[];if(!Array.isArray(n.pieces))n.pieces=[];n.cancelled=!!n.cancelled;return n};
 const CATS=['Allgemein','Weihnachten','Ostern','Karfreitag','Pfingsten','Gospel'];
 const normPiece=p=>{const n={title:'',composer:'',extra:'',cat:'Allgemein',...p};if(!Array.isArray(n.plays))n.plays=[];if(!n.cat)n.cat='Allgemein';return n};
 
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.members)&&Array.isArray(d.events)){d.members.forEach(normMember);d.events=d.events.map(normEvent);d.gigs=(Array.isArray(d.gigs)?d.gigs:[]).map(normGig);d.pieces=(Array.isArray(d.pieces)?d.pieces:[]).map(normPiece);d.settings=normSettings(d.settings);return d}}catch(e){}return{members:[],events:[],gigs:[],pieces:[],settings:normSettings()}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.members)&&Array.isArray(d.events)){d.members.forEach(normMember);d.subs=(Array.isArray(d.subs)?d.subs:[]).map(normSub);d.events=d.events.map(normEvent);d.gigs=(Array.isArray(d.gigs)?d.gigs:[]).map(normGig);d.pieces=(Array.isArray(d.pieces)?d.pieces:[]).map(normPiece);d.settings=normSettings(d.settings);return d}}catch(e){}return{members:[],events:[],gigs:[],pieces:[],subs:[],settings:normSettings()}}
 let db=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern ist fehlgeschlagen. Bitte mache eine Sicherung.')}}
 let ui={tab:'proben',year:new Date().getFullYear(),eventId:null,showNew:false,showBulk:false,bulkYear:new Date().getFullYear()+(new Date().getMonth()>=8?1:0),editMember:null,showNewMember:false,gigId:null,showNewGig:false,listMode:false,listSel:[],listPieces:false,listTitle:'Termine Jakobuschor',pieceId:null,showNewPiece:false,pf:{title:'',composer:'',extra:'',cat:'Allgemein'},pfMsg:'',rf:{q:'',composer:'',cat:''},shareImg:null,lastVoice:'Sopran',focus:null};
 
+const isFormerSub=x=>!!x.left&&x.left<=today();
+const subOk=(x,d)=>(!x.joined||x.joined<=d)&&(!x.left||d<=x.left);
 const isFormer=m=>!!m.left&&m.left<=today();
 const inChoir=(m,d)=>(!m.joined||m.joined<=d)&&(!m.left||d<=m.left);
 const activeMembers=()=>db.members.filter(m=>m.active!==false&&!isFormer(m));
@@ -201,6 +212,7 @@ const getEvent=()=>db.events.find(e=>e.id===ui.eventId);
 const getGig=()=>db.gigs.find(g=>g.id===ui.gigId);
 const getPiece=()=>db.pieces.find(p=>p.id===ui.pieceId);
 const presentCount=e=>e.present.filter(id=>db.members.some(m=>m.id===id)).length;
+const subsPresent=(g,v)=>(g.subs||[]).filter(id=>g.present.includes(id)&&(v==null||(db.subs.find(x=>x.id===id)||{}).voice===v)).length;
 const presentOfVoice=(e,v)=>e.present.filter(id=>{const m=db.members.find(x=>x.id===id);return m&&m.voice===v}).length;
 function years(){const s=new Set([new Date().getFullYear(),ui.year]);db.events.forEach(e=>s.add(+e.date.slice(0,4)));db.gigs.forEach(g=>s.add(+g.date.slice(0,4)));return[...s].sort((a,b)=>b-a)}
 const yearSelect=()=>`<select data-c="year" aria-label="Jahr">${years().map(v=>`<option ${v==ui.year?'selected':''}>${v}</option>`).join('')}</select>`;
@@ -307,9 +319,10 @@ function voiceSections(e,tg,al,no){
   const gig=isGig(e);let h='<div class="igrid">';
   for(const v of VOICES){
     const ms=eligibleFor(e,v),o=pcount(e,v,awayList(e));
-    h+=`<div class="ig"><div class="ih"><b class="sp">${v}</b><span class="cnt">${presentOfVoice(e,v)}/${ms.length}${o?(gig?` (${o})`:` · ${o} ✗`):''}</span>
+    h+=`<div class="ig"><div class="ih"><b class="sp">${v}</b><span class="cnt">${presentOfVoice(e,v)}/${ms.length}${o?(gig?` (${o})`:` · ${o} ✗`):''}${gig&&subsPresent(e,v)?`+${subsPresent(e,v)}`:''}</span>
       <button class="btn sec tiny" data-a="${al}" data-v="${v}">alle</button><button class="btn sec tiny" data-a="${no}" data-v="${v}">keine</button></div>`;
     h+=ms.length?`<div class="ichips">${ms.map(m=>memberChip(m,e,tg)).join('')}</div>`:`<div class="muted" style="margin:4px 2px 8px">Keine Mitglieder.</div>`;
+    if(gig)h+=`<button class="btn sec tiny subplus" data-a="subadd" data-v="${v}" aria-label="Aushilfe hinzufügen">+</button>`;
     h+='</div>';
   }
   return h+'</div>';
@@ -459,6 +472,26 @@ function linkGigPieces(){
   }));
   if(ch)save();
 }
+function gigSubs(g){
+  const L=(g.subs||[]).map(id=>db.subs.find(x=>x.id===id)).filter(Boolean);
+  if(!L.length)return '';
+  let h='<div class="card subcard"><h2>Aushilfen</h2><div class="igrid">';
+  for(const v of VOICES){
+    const ms=L.filter(x=>x.voice===v).sort(byName);
+    h+=`<div class="ig"><div class="ih"><b class="sp">${v}</b><span class="cnt">${subsPresent(g,v)}/${ms.length}</span></div>`;
+    h+=ms.length?`<div class="ichips">${ms.map(m=>memberChip(m,g,'gtoggle')).join('')}</div>`:`<div class="muted" style="margin:4px 2px 8px">–</div>`;
+    h+='</div>';
+  }
+  return h+'</div></div>';
+}
+const subOverlay=()=>{
+  if(!ui.subDlg||!ui.gigId)return '';
+  const g=getGig();if(!g)return '';const v=ui.subDlg;
+  const L=db.subs.filter(x=>x.voice===v&&(subOk(x,g.date)||g.subs.includes(x.id))).sort(byName);
+  return `<div class="overlay"><div class="sheet"><h2 style="margin:0 0 4px">Aushilfen ${v}</h2><div class="muted" style="margin-bottom:10px">Antippen fügt hinzu oder entfernt wieder. Es werden nur Aushilfen gezeigt, die zum Datum des Auftritts dabei sein können.</div>
+    ${L.length?`<div class="ichips">${L.map(x=>`<button class="chip st ${g.subs.includes(x.id)?'on':'abs'}" data-a="subtog" data-id="${x.id}"><span class="ck">${g.subs.includes(x.id)?'✓':'+'}</span><span class="t"><span class="tt">${esc(dn(x))}</span></span></button>`).join('')}</div>`:`<div class="muted">Keine Aushilfe für ${v} eingetragen. Neue Aushilfen legst du im Reiter „Mitglieder“ an.</div>`}
+    <button class="btn wide" data-a="subclose">Fertig</button></div></div>`;
+};
 function viewGig(){
   const g=getGig();if(!g){ui.gigId=null;return viewGigs()}
   const LABELS=['Einsingen','Treffpunkt','Generalprobe','Einlass','Beginn','Gottesdienst','Konzert'];
@@ -467,8 +500,9 @@ function viewGig(){
     <div class="row" style="margin-bottom:10px"><select data-c="gtype">${Object.entries(GTYPES).map(([k,l])=>`<option value="${k}" ${k===g.type?'selected':''}>${l}</option>`).join('')}</select><input type="date" data-c="gdate" value="${g.date}"></div>
     <input data-c="gtitle" placeholder="Titel" value="${esc(g.title)}" autocomplete="off">
   </div>
-  <div class="card count"><b>${g.present.filter(id=>db.members.some(m=>m.id===id)).length}</b> anwesend${g.undecided.length?` · ${g.undecided.filter(id=>db.members.some(m=>m.id===id)).length} unentschieden`:''}<div class="muted">Antippen schaltet durch: gelb (offen), ✓ dabei, ? unentschieden, ✗ nein. „Nein“ wird nicht mitgezählt.</div></div>
+  <div class="card count"><b>${g.present.filter(id=>db.members.some(m=>m.id===id)).length}</b> anwesend${subsPresent(g)?` + ${subsPresent(g)} Aushilfe${subsPresent(g)>1?'n':''}`:''}${g.undecided.length?` · ${g.undecided.filter(id=>db.members.some(m=>m.id===id)).length} unentschieden`:''}<div class="muted">Antippen schaltet durch: gelb (offen), ✓ dabei, ? unentschieden, ✗ nein. „Nein“ wird nicht mitgezählt.</div></div>
   ${voiceSections(g,'gtoggle','gall','gnone')}
+  ${gigSubs(g)}
   <div class="card"><h2>Zeiten</h2>
     ${g.times.map((t,i)=>`<div class="row" style="margin-top:10px"><input type="time" data-c="gtime" data-i="${i}" value="${esc(t.time)}"><input class="sp" data-c="glabel" data-i="${i}" list="lList" placeholder="z. B. Einsingen" value="${esc(t.label)}" autocomplete="off"><button class="btn danger small" data-a="deltime" data-i="${i}">✕</button></div>`).join('')}
     <datalist id="lList">${LABELS.map(l=>`<option value="${l}">`).join('')}</datalist>
@@ -792,7 +826,8 @@ function viewMembers(){
   const em=ui.editMember&&db.members.find(x=>x.id===ui.editMember);
   const cur=db.members.filter(m=>!isFormer(m)),former=db.members.filter(isFormer).sort(byName);
   let h=`<h1>Mitglieder</h1><div class="muted">${activeMembers().length} aktive Mitglieder</div>`;
-  h+=em?memberForm(em,true):ui.showNewMember?memberForm({voice:ui.lastVoice},false):`<button class="btn wide" data-a="newmember">+ Neues Mitglied</button>`;
+  const es=ui.editSub&&db.subs.find(x=>x.id===ui.editSub);
+  h+=em?memberForm(em,true):ui.showNewMember?memberForm({voice:ui.lastVoice},false):es?subForm(es,true):ui.showNewSub?subForm({voice:ui.lastSubVoice},false):`<div class="toprow"><button class="btn" style="flex:2" data-a="newmember">+ Neues Mitglied</button><button class="btn sec subbtn" style="flex:1" data-a="newsub">+ Aushilfe</button></div>`;
   for(const v of VOICES){
     const ms=cur.filter(m=>m.voice===v).sort(byName);
     h+=`<h2 style="margin-top:18px">${v} <span class="muted">${ms.filter(m=>m.active!==false).length}</span></h2><div class="card">`;
@@ -802,7 +837,7 @@ function viewMembers(){
       <button class="btn danger small" data-a="delmember" data-id="${m.id}">✕</button></div>`).join(''):`<span class="muted">Noch niemand eingetragen.</span>`;
     h+=`</div>`;
   }
-  h+=`<h2 style="margin-top:22px">Ehemalige Mitglieder <span class="muted">${former.length}</span></h2><div class="card">`;
+  h+=`<hr class="redline"><h2 style="margin-top:18px">Ehemalige Mitglieder <span class="muted">${former.length}</span></h2><div class="card">`;
   if(former.length){
     h+=`<div class="fm hd"><span>Name</span><span>Geburtstag</span><span>Eintritt</span><span>Austritt</span><span>Zeit im Chor</span><span></span></div>`;
     h+=former.map(m=>`<div class="fm"><b class="nm">${esc(dn(m))}</b>
@@ -813,7 +848,26 @@ function viewMembers(){
       <span class="act"><button class="btn sec small" data-a="editmember" data-id="${m.id}">Ändern</button><button class="btn danger small" data-a="delmember" data-id="${m.id}">✕</button></span></div>`).join('');
   }else h+=`<span class="muted">Keine ehemaligen Mitglieder.</span>`;
   h+=`</div>`;
+  const subsNow=db.subs.filter(x=>!isFormerSub(x)),subsOld=db.subs.filter(isFormerSub).sort(byName);
+  const subRow=x=>`<div class="piece"><span>${esc(dn(x))}${x.joined?` <span class="badge">ab ${fmtD(x.joined)}</span>`:''}${x.left?` <span class="badge">bis ${fmtD(x.left)}</span>`:''}</span><button class="btn sec small" data-a="editsub" data-id="${x.id}">Ändern</button><button class="btn danger small" data-a="delsub" data-id="${x.id}">✕</button></div>`;
+  h+=`<h2 style="margin-top:22px">Aushilfen <span class="muted">${subsNow.length}</span></h2><div class="card">`;
+  if(subsNow.length)for(const v of VOICES){const L=subsNow.filter(x=>x.voice===v).sort(byName);if(L.length)h+=`<div class="subvoice"><b>${v}</b> <span class="muted">${L.length}</span></div>`+L.map(subRow).join('')}
+  else h+=`<span class="muted">Noch keine Aushilfen eingetragen.</span>`;
+  h+=`</div>`;
+  if(subsOld.length)h+=`<h2 style="margin-top:18px">Frühere Aushilfen <span class="muted">${subsOld.length}</span></h2><div class="card">${subsOld.map(subRow).join('')}</div>`;
   return h;
+}
+function subForm(x,edit){
+  return `<div class="card subcard"><h2>${edit?'Aushilfe bearbeiten':'Neue Aushilfe'}</h2>
+  <div class="fgrid">
+    <label>Vorname<input id="sFirst" value="${esc(x.first||'')}" autocomplete="off"></label>
+    <label>Nachname<input id="sLast" value="${esc(x.last||'')}" autocomplete="off"></label>
+    <label>Stimme<select id="sVoice">${VOICES.map(v=>`<option ${v===x.voice?'selected':''}>${v}</option>`).join('')}</select></label>
+    <span></span>
+    <label>Eintritt<span class="dw"><input type="date" id="sJoined" value="${x.joined||''}"></span></label>
+    <div>Austritt<div class="dwrap"><span class="dw"><input type="date" id="sLeft" value="${x.left||''}"></span><button class="btn sec small" type="button" data-a="clearsubleft">Leeren</button></div></div>
+  </div>
+  <div class="row"><button class="btn" data-a="${edit?'savesub':'addsub'}">${edit?'Speichern':'Hinzufügen'}</button><button class="btn sec" data-a="${edit?'canceleditsub':'cancelnewsub'}">Abbrechen</button></div></div>`;
 }
 
 /* ---------- Jubiläen ---------- */
@@ -1061,7 +1115,7 @@ function viewBackup(){
 }
 function markBackup(){try{localStorage.setItem('chor-backup',today())}catch(e){}}
 async function doExport(){
-  const json=JSON.stringify({app:'chorverwaltung',version:1,exported:new Date().toISOString(),members:db.members,events:db.events,gigs:db.gigs,pieces:db.pieces,settings:db.settings},null,1);
+  const json=JSON.stringify({app:'chorverwaltung',version:1,exported:new Date().toISOString(),members:db.members,subs:db.subs,events:db.events,gigs:db.gigs,pieces:db.pieces,settings:db.settings},null,1);
   const name='chor-sicherung-'+today()+'.json';
   const file=new File([json],name,{type:'application/json'});
   try{
@@ -1078,7 +1132,7 @@ function doImport(file){
       const d=JSON.parse(r.result);
       if(!Array.isArray(d.members)||!Array.isArray(d.events))throw 0;
       if(!confirm(`Alle aktuellen Daten ersetzen durch ${d.members.length} Mitglieder, ${d.events.length} Proben, ${(d.gigs||[]).length} Auftritte und ${(d.pieces||[]).length} Stücke?`))return;
-      db={members:d.members.map(normMember),events:d.events.map(normEvent),gigs:(Array.isArray(d.gigs)?d.gigs:[]).map(normGig),pieces:(Array.isArray(d.pieces)?d.pieces:[]).map(normPiece),settings:normSettings(d.settings)};linkGigPieces();save();render();alert('Sicherung eingespielt.');
+      db={members:d.members.map(normMember),subs:(Array.isArray(d.subs)?d.subs:[]).map(normSub),events:d.events.map(normEvent),gigs:(Array.isArray(d.gigs)?d.gigs:[]).map(normGig),pieces:(Array.isArray(d.pieces)?d.pieces:[]).map(normPiece),settings:normSettings(d.settings)};linkGigPieces();save();render();alert('Sicherung eingespielt.');
     }catch(e){alert('Diese Datei ist keine gültige Sicherung.')}
   };
   r.readAsText(file);
@@ -1088,7 +1142,7 @@ function doImport(file){
 function render(){
   const y=window.scrollY;
   const v=ui.eventId?viewEvent:ui.gigId?viewGig:ui.pieceId?viewPiece:{proben:viewProben,auftritte:viewGigs,repertoire:viewRep,mitglieder:viewMembers,jubilaeen:viewJub,statistik:viewStats,sicherung:viewBackup}[ui.tab];
-  try{$('#app').innerHTML=v()+shareOverlay()}catch(err){
+  try{$('#app').innerHTML=v()+shareOverlay()+subOverlay()}catch(err){
     ui.eventId=null;ui.gigId=null;ui.pieceId=null;
     $('#app').innerHTML=`<div class="card warn"><b>Anzeigefehler</b><div class="muted" style="margin-top:6px">${esc(err&&err.message)}</div><div class="muted">Bitte tippe unten auf einen Reiter, um weiterzumachen.</div></div>`;
   }
@@ -1102,7 +1156,7 @@ function render(){
 
 document.addEventListener('click',ev=>{
   const t=ev.target.closest('[data-t]');
-  if(t){ui.tab=t.dataset.t;ui.eventId=null;ui.showNew=false;ui.showBulk=false;ui.editMember=null;ui.showNewMember=false;ui.gigId=null;ui.showNewGig=false;ui.listMode=false;ui.pieceId=null;ui.showNewPiece=false;ui.pfMsg='';closeShare();window.scrollTo(0,0);render();return}
+  if(t){ui.tab=t.dataset.t;ui.eventId=null;ui.showNew=false;ui.showBulk=false;ui.editMember=null;ui.showNewMember=false;ui.editSub=null;ui.showNewSub=false;ui.subDlg=null;ui.gigId=null;ui.showNewGig=false;ui.listMode=false;ui.pieceId=null;ui.showNewPiece=false;ui.pfMsg='';closeShare();window.scrollTo(0,0);render();return}
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id,e=getEvent(),g=getGig();
   if(a==='new'){ui.showNew=true}
@@ -1148,6 +1202,33 @@ document.addEventListener('click',ev=>{
     ui.lastVoice=$('#mVoice').value;
     const bd=readBirth();if(bd===null){alert('Bitte Tag und Monat des Geburtstags gültig auswählen (das Jahr ist freiwillig).');return}
     db.members.push(normMember({id:uid(),first,last,voice:ui.lastVoice,birth:bd,joined:$('#mJoined').value||'',left:$('#mLeft').value||'',active:true}));save();ui.showNewMember=false;
+  }
+  else if(a==='newsub'){ui.showNewSub=true;ui.focus='#sFirst'}
+  else if(a==='cancelnewsub'){ui.showNewSub=false}
+  else if(a==='editsub'){ui.editSub=id;ui.showNewSub=false;window.scrollTo(0,0)}
+  else if(a==='canceleditsub'){ui.editSub=null}
+  else if(a==='clearsubleft'){const i=$('#sLeft');if(i)i.value='';return}
+  else if(a==='addsub'||a==='savesub'){
+    const first=$('#sFirst').value.trim(),last=$('#sLast').value.trim();
+    if(!first&&!last){alert('Bitte Vor- und Nachnamen eingeben.');return}
+    const o={first,last,voice:$('#sVoice').value,joined:$('#sJoined').value||'',left:$('#sLeft').value||''};
+    ui.lastSubVoice=o.voice;
+    if(a==='addsub'){db.subs.push(normSub({id:uid(),...o}));ui.showNewSub=false}
+    else{Object.assign(db.subs.find(x=>x.id===ui.editSub),o);ui.editSub=null}
+    save();
+  }
+  else if(a==='delsub'){
+    const x=db.subs.find(y=>y.id===id);
+    if(!confirm(`${dn(x)} wirklich löschen? Die Eintragungen bei Auftritten gehen dabei verloren.`))return;
+    if(ui.editSub===id)ui.editSub=null;
+    db.subs=db.subs.filter(y=>y.id!==id);db.gigs.forEach(x=>{['subs','present','undecided','no'].forEach(k=>x[k]=x[k].filter(p=>p!==id))});save();
+  }
+  else if(a==='subadd'&&g){ui.subDlg=b.dataset.v}
+  else if(a==='subclose'){ui.subDlg=null}
+  else if(a==='subtog'&&g){
+    if(g.subs.includes(id)){g.subs=g.subs.filter(p=>p!==id);['present','undecided','no'].forEach(k=>g[k]=g[k].filter(p=>p!==id))}
+    else g.subs.push(id);
+    save();
   }
   else if(a==='newmember'){ui.showNewMember=true;ui.focus='#mFirst'}
   else if(a==='cancelnewmember'){ui.showNewMember=false}
