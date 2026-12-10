@@ -62,7 +62,10 @@ nav button.on{background:var(--acc);color:#fff;font-weight:600}
 .chip.und{background:var(--und);border-color:var(--undb)}
 /* Stimmgruppen nebeneinander (Optik wie in der Orchester-App) */
 .namebtn{font:inherit;font-weight:700;background:none;border:0;padding:6px 0;color:inherit;text-align:left;text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:4px}
-.mdet{max-width:620px}
+.mdet{max-width:820px}
+.mdhead{margin:20px 0 4px;font-size:24px;font-weight:700;color:var(--acc);display:flex;align-items:center;gap:12px}
+.mdhead::after{content:'';flex:1;height:3px;background:var(--acc);border-radius:2px}
+.mdrow.sub{padding-left:14px;font-size:15px}
 .mdrow{display:grid;grid-template-columns:1fr auto 64px;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line,#0001)}
 .mdrow:last-of-type{border-bottom:0}.mdrow b{text-align:right}.mdrow .muted{text-align:right}
 .mdrow.tot{border-top:1.5px solid var(--acc);margin-top:2px}
@@ -837,7 +840,7 @@ function viewMembers(){
   for(const v of VOICES){
     const ms=cur.filter(m=>m.voice===v).sort(byName);
     h+=`<h2 style="margin-top:18px">${v} <span class="muted">${ms.filter(m=>m.active!==false).length}</span></h2><div class="card">`;
-    h+=ms.length?ms.map(m=>`<div class="piece"><span>${esc(dn(m))} ${m.active===false?'<span class="badge">pausiert</span>':''}${m.left?` <span class="badge">Austritt ${fmtD(m.left)}</span>`:''}${(!m.birth||!m.joined)?' <span class="badge">Datum fehlt</span>':''}</span>
+    h+=ms.length?ms.map(m=>`<div class="piece"><span>${nameBtn(m)} ${m.active===false?'<span class="badge">pausiert</span>':''}${m.left?` <span class="badge">Austritt ${fmtD(m.left)}</span>`:''}${(!m.birth||!m.joined)?' <span class="badge">Datum fehlt</span>':''}</span>
       <button class="btn sec small" data-a="editmember" data-id="${m.id}">Ändern</button>
       <button class="btn sec small" data-a="togglemember" data-id="${m.id}">${m.active===false?'Aktivieren':'Pausieren'}</button>
       <button class="btn danger small" data-a="delmember" data-id="${m.id}">✕</button></div>`).join(''):`<span class="muted">Noch niemand eingetragen.</span>`;
@@ -846,7 +849,7 @@ function viewMembers(){
   h+=`<hr class="redline"><h2 style="margin-top:18px">Ehemalige Mitglieder <span class="muted">${former.length}</span></h2><div class="card">`;
   if(former.length){
     h+=`<div class="fm hd"><span>Name</span><span>Geburtstag</span><span>Eintritt</span><span>Austritt</span><span>Zeit im Chor</span><span></span></div>`;
-    h+=former.map(m=>`<div class="fm"><b class="nm">${esc(dn(m))}</b>
+    h+=former.map(m=>`<div class="fm"><span class="nm">${nameBtn(m)}</span>
       <span><span class="lb">Geburtstag </span>${m.birth?fmtB(m.birth):'–'}</span>
       <span><span class="lb">Eintritt </span>${m.joined?fmtD(m.joined):'–'}</span>
       <span><span class="lb">Austritt </span>${fmtD(m.left)}</span>
@@ -887,20 +890,26 @@ function memberOverlay(){
   const years=[...new Set([...pr.map(e=>yr(e.date)),...gg.filter(g=>g.present.includes(id)).map(g=>yr(g.date))])].sort().reverse();
   const pn=pr.filter(e=>e.present.includes(id)).length,gn=gg.filter(g=>g.present.includes(id)).length;
   const pct=(n,tot)=>tot?Math.round(n/tot*100)+' %':'–';
-  let h=`<div class="overlay"><div class="sheet mdet"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${esc(dn(m))}</h2><span class="badge">${m.voice}</span></div>
-  <div class="muted">${m.joined?'Chor-Eintritt '+fmtD(m.joined):'Chor-Eintritt nicht eingetragen'}${m.left?' · Austritt '+fmtD(m.left):''}</div>
-  <div class="sect" style="margin-top:14px">Gesamt</div>
-  <div class="card" style="margin:6px 0"><div class="mdrow"><span>Proben</span><b>${pn}/${pr.length}</b><span class="muted">${pct(pn,pr.length)}</span></div>
-  <div class="mdrow"><span>Auftritte</span><b>${gn}/${gg.length}</b><span class="muted">${pct(gn,gg.length)}</span></div>
-  <div class="mdrow tot"><span>Proben und Auftritte</span><b>${pn+gn}/${pr.length+gg.length}</b><span class="muted">${pct(pn+gn,pr.length+gg.length)}</span></div></div>`;
+  const row=(l,n,tot,cls)=>`<div class="mdrow ${cls||''}"><span>${l}</span><b>${n}/${tot}</b><span class="muted">${pct(n,tot)}</span></div>`;
+  const types=[['gottesdienst','Gottesdienste'],['konzert','Konzerte'],['sonstiges','Sonstiges']];
+  const sub=(arr)=>types.map(([k,l])=>{const a=arr.filter(g=>g.type===k);return a.length?row(l,a.filter(g=>g.present.includes(id)).length,a.length,'sub'):''}).join('');
+  let dur='';
+  if(m.joined){const s=span(pd(m.joined),m.left&&m.left<t?pd(m.left):startOfToday());dur=` (${spanText(s)})`}
+  let h=`<div class="overlay"><div class="sheet mdet"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${esc(dn(m))}</h2><span class="badge">${m.voice}</span><button class="btn sec small" data-a="mclose">Schließen</button></div>
+  <div class="muted">${m.joined?'Chor-Eintritt '+fmtD(m.joined)+dur:'Chor-Eintritt nicht eingetragen'}${m.left?' · Austritt '+fmtD(m.left):''}</div>
+  <div class="mdhead">Gesamt</div>
+  <div class="card" style="margin:6px 0">${row('Proben',pn,pr.length)}${row('Auftritte',gn,gg.length)}${sub(gg)}${row('Proben und Auftritte',pn+gn,pr.length+gg.length,'tot')}</div>`;
   if(!years.length)h+=`<div class="muted" style="margin-top:12px">Es sind noch keine Proben oder Auftritte für diese Person eingetragen.</div>`;
   years.forEach(y=>{
     const p=pr.filter(e=>yr(e.date)===y),pa=p.filter(e=>e.present.includes(id)).length;
-    const g=gg.filter(x=>yr(x.date)===y),ga=g.filter(x=>x.present.includes(id)).sort((a,b)=>a.date.localeCompare(b.date));
-    h+=`<div class="sect" style="margin-top:14px">${y}</div><div class="card" style="margin:6px 0">
-      <div class="mdrow"><span>Proben</span><b>${pa}/${p.length}</b><span class="muted">${pct(pa,p.length)}</span></div>
-      <div class="mdrow"><span>Auftritte</span><b>${ga.length}/${g.length}</b><span class="muted">${pct(ga.length,g.length)}</span></div>
-      ${ga.map(x=>`<div class="mdgig"><span>${fmtD(x.date)}</span><span>${esc(gigTitle(x))}</span></div>`).join('')}</div>`;
+    const g=gg.filter(x=>yr(x.date)===y);
+    h+=`<div class="mdhead">${y}</div><div class="card" style="margin:6px 0">${row('Proben',pa,p.length)}${row('Auftritte',g.filter(x=>x.present.includes(id)).length,g.length)}`;
+    types.forEach(([k,l])=>{
+      const a=g.filter(x=>x.type===k),att=a.filter(x=>x.present.includes(id)).sort((x,z)=>x.date.localeCompare(z.date));
+      if(!a.length)return;
+      h+=row(l,att.length,a.length,'sub')+att.map(x=>`<div class="mdgig"><span>${fmtD(x.date)}</span><span>${esc(gigTitle(x))}</span></div>`).join('');
+    });
+    h+=`</div>`;
   });
   return h+`<button class="btn wide" data-a="mclose">Schließen</button></div></div>`;
 }
@@ -1175,7 +1184,7 @@ function doImport(file){
 function render(){
   const y=window.scrollY;
   const v=ui.eventId?viewEvent:ui.gigId?viewGig:ui.pieceId?viewPiece:{proben:viewProben,auftritte:viewGigs,repertoire:viewRep,mitglieder:viewMembers,jubilaeen:viewJub,statistik:viewStats,sicherung:viewBackup}[ui.tab];
-  try{$('#app').innerHTML=v()+shareOverlay()+subOverlay()+(ui.tab==='jubilaeen'&&!ui.eventId&&!ui.gigId&&!ui.pieceId?memberOverlay():'')}catch(err){
+  try{$('#app').innerHTML=v()+shareOverlay()+subOverlay()+(!ui.eventId&&!ui.gigId&&!ui.pieceId?memberOverlay():'')}catch(err){
     ui.eventId=null;ui.gigId=null;ui.pieceId=null;
     $('#app').innerHTML=`<div class="card warn"><b>Anzeigefehler</b><div class="muted" style="margin-top:6px">${esc(err&&err.message)}</div><div class="muted">Bitte tippe unten auf einen Reiter, um weiterzumachen.</div></div>`;
   }
@@ -1190,6 +1199,7 @@ function render(){
 document.addEventListener('click',ev=>{
   const t=ev.target.closest('[data-t]');
   if(t){ui.tab=t.dataset.t;ui.eventId=null;ui.showNew=false;ui.showBulk=false;ui.editMember=null;ui.showNewMember=false;ui.editSub=null;ui.showNewSub=false;ui.subDlg=null;ui.mDetail=null;ui.gigId=null;ui.showNewGig=false;ui.listMode=false;ui.pieceId=null;ui.showNewPiece=false;ui.pfMsg='';closeShare();window.scrollTo(0,0);render();return}
+  if(ui.mDetail&&ev.target.classList&&ev.target.classList.contains('overlay')){ui.mDetail=null;render();return}
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id,e=getEvent(),g=getGig();
   if(a==='new'){ui.showNew=true}
