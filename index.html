@@ -1162,9 +1162,9 @@ async function exportPdf(){
   const ctx={list,pages,W,H,M,tw,fmtShort};
   const table=(a,b,c)=>pdfTable(ctx,a,b,c,true);
   table(chor+' - Anwesenheit in Proben '+y,ev.map(e=>({date:e.date,gray:e.cancelled,reason:e.cancelled?((e.title||'').trim()||'entfällt'):'',held:e.date<=t,
-    sym:m=>e.present.includes(m.id)?'+':inChoir(m,e.date)?'0':'/'})),false);
+    sym:m=>e.present.includes(m.id)?'+':e.away.includes(m.id)?'0':inChoir(m,e.date)?'?':'/'})),false);
   if(gl.length)table(chor+' - Anwesenheit bei Auftritten '+y,gl.map(g=>({date:g.date,label:gigTitle(g),gray:false,held:g.date<=t,
-    sym:m=>g.present.includes(m.id)?'+':((m.active!==false&&inChoir(m,g.date))||marks(g).includes(m.id))?'0':'/'})),true);
+    sym:m=>g.present.includes(m.id)?'+':g.no.includes(m.id)?'0':((m.active!==false&&inChoir(m,g.date))||marks(g).includes(m.id))?'?':'/'})),true);
   await deliverPdf(pages,W,H,'Chor-Anwesenheit-'+y+'.pdf');
 }
 
