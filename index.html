@@ -328,7 +328,6 @@ function viewProben(){
       <div class="row" style="margin-bottom:12px"><input type="number" id="bYear" inputmode="numeric" min="2000" max="2100" value="${ui.bulkYear}" style="width:110px"><select id="bDay">${WEEKDAYS.map(([k,l])=>`<option value="${k}" ${k==='5'?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="row"><button class="btn" data-a="dobulk">Proben anlegen</button><button class="btn sec" data-a="cancelbulk">Abbrechen</button></div></div>`;
   }else h+=`<div class="row" style="margin:12px 0"><button class="btn sp" data-a="new">+ Neue Probe</button><button class="btn sec" data-a="bulk">Ganzes Jahr anlegen</button></div>`;
-  if(pr.length)h+=`<button class="btn sec wide" data-a="exportproben" style="margin-bottom:8px">Anwesenheit ${y} exportieren (PDF)</button>`;
   if(!pr.length)h+=`<div class="muted" style="margin-top:16px">Noch keine Proben in ${y}.</div>`;
   if(up.length)h+=`<h2 style="margin-top:18px">Anstehend</h2>`+probeMonths(up,false);
   if(past.length)h+=`<h2 style="margin-top:18px">Vergangen</h2>`+probeMonths(past,true);
@@ -1072,8 +1071,8 @@ function pdfTable(ctx,title,cols,twoLine,withAnteil){
   const topH=26,avail=H-2*M-topH-hdrH;
   const minRow=8.2,maxRow=15;
   const perPage=Math.max(1,Math.floor(avail/minRow));
-  const nPages=Math.ceil(rs.length/perPage),per=Math.ceil(rs.length/nPages);
-  const rowH=Math.min(maxRow,avail/per);
+  const nPages=Math.ceil(rs.length/(perPage-1)),per=Math.ceil(rs.length/nPages);
+  const rowH=Math.min(maxRow,avail/(per+1));
   const fs=Math.min(9.5,rowH*0.66);
   let nameW=0;rs.forEach(r=>{nameW=Math.max(nameW,tw(dn(r.m),fs,false))});nameW+=8;
   const nrW=tw(String(rs.length),fs,false)+8;
@@ -1111,13 +1110,24 @@ function pdfTable(ctx,title,cols,twoLine,withAnteil){
       });
       if(withAnteil)text(xr+3,yy+rowH*0.3,placeTxt(r),fs,top.indexOf(r.p)>=0&&r.tot>0);
     });
-    const yb=yh-part.length*rowH;
+    let yb=yh-part.length*rowH;
     cols.forEach((e,i)=>{ // Grund einer entfallenen Probe, senkrecht in der grauen Spalte
       if(!e.gray||!e.reason)return;
       const maxL=Math.max(20,part.length*rowH-8);let ls=Math.min(8,cw*0.62);
       if(tw(e.reason,ls,false)>maxL)ls=Math.max(3.5,ls*maxL/tw(e.reason,ls,false));
       text(xa+i*cw+cw/2+ls*0.35,yb+4,e.reason,ls,false,true);
     });
+    if(p===nPages-1){ // Summe der Anwesenden je Spalte
+      const yy=yb-rowH;rect(x0,yy,xe-x0,rowH,'0.85 g');
+      cols.forEach((e,i)=>{if(e.gray)rect(xa+i*cw,yy,cw,rowH,gray)});
+      text(xn+3,yy+rowH*0.3,'Summe',fs,true);
+      cols.forEach((e,i)=>{
+        if(e.gray||!e.held)return;
+        const v=String(rs.filter(r=>e.sym(r.m)==='+').length),sz=Math.min(fs*0.8,cw*0.5),w=tw(v,sz,true);
+        text(xa+i*cw+(cw-w)/2,yy+rowH*0.3,v,sz,true);
+      });
+      line(x0,yb,xe,yb,0.8);yb=yy;
+    }
     line(x0,yh,xe,yh,0.8);line(x0,yb,xe,yb,0.8);line(x0,ys,x0,yb,0.3);
     line(xn,yh+hdrH,xn,yb);line(xa,yh+hdrH,xa,yb);line(xr,yh+hdrH,xr,yb);line(xe,yh+hdrH,xe,yb);
     for(let i=1;i<n;i++)line(xa+i*cw,yh+hdrH,xa+i*cw,yb,0.15);
@@ -1133,21 +1143,6 @@ async function deliverPdf(pages,W,H,name){
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(err){if(err&&err.name==='AbortError')return}
   const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-}
-async function exportProbenPdf(){
-  const y=String(ui.year),t=today();
-  const ev=db.events.filter(e=>isProbe(e)&&e.date.startsWith(y)).sort((a,b)=>a.date.localeCompare(b.date));
-  const list=db.members.filter(m=>(!m.joined||m.joined<=y+'-12-31')&&(!m.left||m.left>=y+'-01-01')||ev.some(e=>e.present.includes(m.id))).sort(byName);
-  if(!ev.length||!list.length){alert('Für '+y+' gibt es noch keine Proben oder Mitglieder.');return}
-  const W=842,H=595,M=26;
-  const meas=document.createElement('canvas').getContext('2d');
-  const tw=(txt,sz,bold)=>{meas.font=(bold?'bold ':'')+sz+'px Helvetica, Arial, sans-serif';return meas.measureText(txt).width*1.04};
-  const fmtShort=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(2,4);
-  const chor=((db.settings.name||'').trim()||'Chor');
-  const pages=[];
-  pdfTable({list,pages,W,H,M,tw,fmtShort},'Anwesenheit '+chor+' '+y,ev.map(e=>({date:e.date,gray:e.cancelled,reason:e.cancelled?((e.title||'').trim()||'entfällt'):'',held:e.date<=t,
-    sym:m=>e.present.includes(m.id)?'+':e.away.includes(m.id)?'0':((m.active!==false&&inChoir(m,e.date))?'?':'/')})),false,false);
-  await deliverPdf(pages,W,H,'Chor-Proben-'+y+'.pdf');
 }
 async function exportPdf(){
   const y=String(ui.year),t=today();
@@ -1166,7 +1161,7 @@ async function exportPdf(){
   // cols: {date, label?, gray, held, sym(m)}; Anteil = besuchte / stattgefundene (wie in der Statistik)
   const ctx={list,pages,W,H,M,tw,fmtShort};
   const table=(a,b,c)=>pdfTable(ctx,a,b,c,true);
-  table(chor+' - Anwesenheit in Proben '+y,ev.map(e=>({date:e.date,gray:e.cancelled,held:e.date<=t,
+  table(chor+' - Anwesenheit in Proben '+y,ev.map(e=>({date:e.date,gray:e.cancelled,reason:e.cancelled?((e.title||'').trim()||'entfällt'):'',held:e.date<=t,
     sym:m=>e.present.includes(m.id)?'+':inChoir(m,e.date)?'0':'/'})),false);
   if(gl.length)table(chor+' - Anwesenheit bei Auftritten '+y,gl.map(g=>({date:g.date,label:gigTitle(g),gray:false,held:g.date<=t,
     sym:m=>g.present.includes(m.id)?'+':((m.active!==false&&inChoir(m,g.date))||marks(g).includes(m.id))?'0':'/'})),true);
@@ -1309,7 +1304,6 @@ document.addEventListener('click',ev=>{
   }
   else if(a==='addpause'){$('#pzList').insertAdjacentHTML('beforeend',pzRow({}));return}
   else if(a==='rmpause'){b.closest('.pzrow').remove();return}
-  else if(a==='exportproben'){exportProbenPdf();return}
   else if(a==='newsub'){ui.showNewSub=true;ui.focus='#sFirst'}
   else if(a==='cancelnewsub'){ui.showNewSub=false}
   else if(a==='editsub'){ui.editSub=id;ui.showNewSub=false;window.scrollTo(0,0)}
