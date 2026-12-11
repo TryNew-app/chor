@@ -65,6 +65,7 @@ nav button.on{background:var(--acc);color:#fff;font-weight:600}
 .sheet.mdet{max-width:860px}
 .mdhead{margin:20px 0 4px;font-size:24px;font-weight:700;color:var(--acc);display:flex;align-items:center;gap:12px}
 .mdhead::after{content:'';flex:1;height:3px;background:var(--acc);border-radius:2px}
+.mdpause{padding:6px 10px;margin:2px 0 4px;background:#7a2e3a14;border-left:3px solid var(--acc);border-radius:6px;font-size:15px}
 .mdrow.sub{padding-left:14px;font-size:15px}
 .mdrow{display:grid;grid-template-columns:1fr auto 64px;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line,#0001)}
 .mdrow:last-of-type{border-bottom:0}.mdrow b{text-align:right}.mdrow .muted{text-align:right}
@@ -197,6 +198,7 @@ function normMember(m){
     last=p.length?p.pop():'';first=p.join(' ');
   }
   m.first=first||'';m.last=last||'';m.left=m.left||'';
+  m.pauses=(Array.isArray(m.pauses)?m.pauses:[]).filter(p=>p&&p.from).map(p=>({from:p.from,to:p.to||''}));
   m.name=(m.first+' '+m.last).trim();
   return m;
 }
@@ -215,7 +217,8 @@ let ui={tab:'proben',year:new Date().getFullYear(),eventId:null,showNew:false,sh
 const isFormerSub=x=>!!x.left&&x.left<today();
 const subOk=(x,d)=>(!x.joined||x.joined<=d)&&(!x.left||d<=x.left);
 const isFormer=m=>!!m.left&&m.left<today();
-const inChoir=(m,d)=>(!m.joined||m.joined<=d)&&(!m.left||d<=m.left);
+const inPause=(m,d)=>(m.pauses||[]).some(p=>p.from<=d&&(!p.to||d<=p.to));
+const inChoir=(m,d)=>(!m.joined||m.joined<=d)&&(!m.left||d<=m.left)&&!inPause(m,d);
 const activeMembers=()=>db.members.filter(m=>m.active!==false&&!isFormer(m));
 const getEvent=()=>db.events.find(e=>e.id===ui.eventId);
 const getGig=()=>db.gigs.find(g=>g.id===ui.gigId);
@@ -310,6 +313,7 @@ function viewProben(){
       <div class="row" style="margin-bottom:12px"><input type="number" id="bYear" inputmode="numeric" min="2000" max="2100" value="${ui.bulkYear}" style="width:110px"><select id="bDay">${WEEKDAYS.map(([k,l])=>`<option value="${k}" ${k==='5'?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="row"><button class="btn" data-a="dobulk">Proben anlegen</button><button class="btn sec" data-a="cancelbulk">Abbrechen</button></div></div>`;
   }else h+=`<div class="row" style="margin:12px 0"><button class="btn sp" data-a="new">+ Neue Probe</button><button class="btn sec" data-a="bulk">Ganzes Jahr anlegen</button></div>`;
+  if(pr.length)h+=`<button class="btn sec wide" data-a="exportproben" style="margin-bottom:8px">Anwesenheit ${y} exportieren (PDF)</button>`;
   if(!pr.length)h+=`<div class="muted" style="margin-top:16px">Noch keine Proben in ${y}.</div>`;
   if(up.length)h+=`<h2 style="margin-top:18px">Anstehend</h2>`+up.map(probeRow).join('');
   if(past.length)h+=`<h2 style="margin-top:18px">Vergangen</h2>`+past.map(probeRow).join('');
@@ -817,6 +821,18 @@ function readBirth(){ // Tag und Monat sind Pflicht, das Jahr ist optional (ohne
   if(new Date(yy||2000,mm-1,dd).getMonth()!==mm-1)return null;
   return (yy?String(yy):'0000')+'-'+String(mm).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
 }
+const pzRow=p=>`<div class="dwrap pzrow"><span class="dw"><input type="date" class="pf" value="${p.from||''}"></span><span class="muted">bis</span><span class="dw"><input type="date" class="pt" value="${p.to||''}"></span><button class="btn danger small" type="button" data-a="rmpause">✕</button></div>`;
+function readPauses(){
+  const out=[];
+  for(const r of document.querySelectorAll('.pzrow')){
+    const f=r.querySelector('.pf').value,t=r.querySelector('.pt').value;
+    if(!f&&!t)continue;
+    if(!f){alert('Bitte bei jeder Pause ein Anfangsdatum eintragen.');return null}
+    if(t&&t<f){alert('Das Enddatum einer Pause liegt vor dem Anfangsdatum.');return null}
+    out.push({from:f,to:t});
+  }
+  return out;
+}
 function memberForm(m,edit){
   return `<div class="card"><h2>${edit?'Mitglied bearbeiten':'Neues Mitglied'}</h2>
   <div class="fgrid">
@@ -826,6 +842,7 @@ function memberForm(m,edit){
     <div style="grid-column:1/-1">Geburtstag<div class="dwrap"><select id="mBD" style="margin-top:0"><option value="">Tag</option>${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${bpart(m.birth,'d')===i+1?'selected':''}>${i+1}.</option>`).join('')}</select><select id="mBM" style="margin-top:0"><option value="">Monat</option>${['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'].map((n,i)=>`<option value="${i+1}" ${bpart(m.birth,'m')===i+1?'selected':''}>${n}</option>`).join('')}</select><select id="mBY" style="margin-top:0"><option value="">Jahr</option>${Array.from({length:new Date().getFullYear()-1919},(_,i)=>new Date().getFullYear()-i).map(y=>`<option ${bpart(m.birth,'y')===y?'selected':''}>${y}</option>`).join('')}</select></div></div>
     <label>Chor-Eintritt<span class="dw"><input type="date" id="mJoined" value="${m.joined||''}"></span></label>
     <span></span>
+    <div style="grid-column:1/-1">Pausen<div id="pzList">${(m.pauses||[]).map(pzRow).join('')}</div><button class="btn sec small" type="button" data-a="addpause" style="margin-top:6px">+ Pause</button><div class="hint muted">In einer Pause wird die Person in Proben nicht abgefragt und zählt nicht in der Statistik. Mehrere Pausen sind möglich. Beide Tage gehören zur Pause. Ohne Enddatum gilt sie bis auf Weiteres.</div></div>
     <div>Chor-Austritt<div class="dwrap"><span class="dw"><input type="date" id="mLeft" value="${m.left||''}"></span><button class="btn sec small" type="button" data-a="clearleft">Leeren</button></div></div>
     <div class="hint muted">Nur ausfüllen, wenn die Person den Chor verlässt. Ab diesem Datum erscheint sie unter „Ehemalige“.</div>
   </div>
@@ -903,7 +920,8 @@ function memberOverlay(){
   years.forEach(y=>{
     const p=pr.filter(e=>yr(e.date)===y),pa=p.filter(e=>e.present.includes(id)).length;
     const g=gg.filter(x=>yr(x.date)===y);
-    h+=`<div class="mdhead">${y}</div><div class="card" style="margin:6px 0">${row('Proben',pa,p.length)}${row('Auftritte',g.filter(x=>x.present.includes(id)).length,g.length)}`;
+    const pz=(m.pauses||[]).filter(q=>q.from.slice(0,4)<=y&&(!q.to||q.to.slice(0,4)>=y));
+    h+=`<div class="mdhead">${y}</div><div class="card" style="margin:6px 0">${pz.map(q=>`<div class="mdpause">pausiert von ${fmtD(q.from)} bis ${q.to?fmtD(q.to):'auf Weiteres'}</div>`).join('')}${row('Proben',pa,p.length)}${row('Auftritte',g.filter(x=>x.present.includes(id)).length,g.length)}`;
     types.forEach(([k,l])=>{
       const a=g.filter(x=>x.type===k),att=a.filter(x=>x.present.includes(id)).sort((x,z)=>x.date.localeCompare(z.date));
       if(!att.length)return;
@@ -1024,6 +1042,98 @@ function makePdf(pages,W,H){
   return u;
 }
 const pdfStr=t=>String(t).replace(/[–—]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'?').replace(/([\\()])/g,'\\$1');
+function pdfTable(ctx,title,cols,twoLine,withAnteil){
+  const {list,pages,W,H,M,tw,fmtShort}=ctx;
+  const rs=list.map(m=>{
+    const held=cols.filter(c=>c.held&&!c.gray);
+    const n=held.filter(c=>c.sym(m)==='+').length,tot=held.filter(c=>c.sym(m)!=='/').length;
+    return{m,n,tot,p:tot?Math.round(n/tot*100):-1};
+  });
+  const top=[...new Set(rs.filter(r=>r.p>0).map(r=>r.p))].sort((a,b)=>b-a).slice(0,3);
+  const placeTxt=r=>{if(!r.tot)return '-';const k=top.indexOf(r.p);return r.p+' %'+(k>=0?' ('+(k+1)+')':'')};
+  const lsz=7;
+  let hdrH=46;
+  if(twoLine){const L=Math.max(...cols.map(c=>tw(c.label,lsz,false)));hdrH=Math.min(140,Math.max(46,L+8))}
+  const topH=26,avail=H-2*M-topH-hdrH;
+  const minRow=8.2,maxRow=15;
+  const perPage=Math.max(1,Math.floor(avail/minRow));
+  const nPages=Math.ceil(rs.length/perPage),per=Math.ceil(rs.length/nPages);
+  const rowH=Math.min(maxRow,avail/per);
+  const fs=Math.min(9.5,rowH*0.66);
+  let nameW=0;rs.forEach(r=>{nameW=Math.max(nameW,tw(dn(r.m),fs,false))});nameW+=8;
+  const nrW=tw(String(rs.length),fs,false)+8;
+  let antW=0;if(withAnteil){antW=tw('100 % (3)',fs,false);rs.forEach(r=>{antW=Math.max(antW,tw(placeTxt(r),fs,false))});antW+=8}
+  const n=cols.length,cw=Math.min(twoLine?26:20,(W-2*M-nrW-nameW-antW)/n);
+  const x0=M,xn=x0+nrW,xa=xn+nameW,xr=xa+cw*n,xe=xr+antW;
+  const gray='0.78 g',lite='0.91 g';
+  for(let p=0;p<nPages;p++){
+    const part=rs.slice(p*per,(p+1)*per);
+    let c='';const top0=H-M;
+    const text=(x,yy,txt,sz,b,rot)=>{c+=`BT /F${b?2:1} ${sz} Tf ${rot?`0 1 -1 0 ${x} ${yy}`:`1 0 0 1 ${x} ${yy}`} Tm (${pdfStr(txt)}) Tj ET\n`};
+    const rect=(x,yy,w,h,col)=>{c+=`${col} ${x} ${yy} ${w} ${h} re f\n0 g\n`};
+    const line=(x1,y1,x2,y2,wd)=>{c+=`${wd||0.3} w ${x1} ${y1} m ${x2} ${y2} l S\n`};
+    text(M,top0-14,title+(nPages>1?' ('+(p+1)+'/'+nPages+')':''),15,true);
+    const yh=top0-topH-hdrH,ys=top0-topH;
+    text(x0+3,yh+hdrH-fs-2,'Nr.',fs,true);text(xn+3,yh+hdrH-fs-2,'Name',fs,true);
+    cols.forEach((e,i)=>{
+      if(e.gray)rect(xa+i*cw,yh,cw,hdrH,gray);
+      if(twoLine){
+        text(xa+i*cw+cw*0.38,yh+3,fmtShort(e.date),Math.min(7.5,cw*0.3),true,true);
+        let ls=lsz;const maxL=hdrH-8;if(tw(e.label,ls,false)>maxL)ls=Math.max(4,ls*maxL/tw(e.label,ls,false));
+        text(xa+i*cw+cw*0.78,yh+3,e.label,ls,false,true);
+      }else text(xa+i*cw+cw/2+Math.min(3.2,cw*0.3),yh+3,fmtShort(e.date),Math.min(7.5,cw*0.8),true,true);
+    });
+    if(withAnteil)text(xr+3,yh+hdrH-fs-2,'Anteil',fs,true);
+    part.forEach((r,k)=>{
+      const yy=yh-(k+1)*rowH,idx=p*per+k+1;
+      if(k%2===0)rect(x0,yy,xe-x0,rowH,lite);
+      cols.forEach((e,i)=>{if(e.gray)rect(xa+i*cw,yy,cw,rowH,gray)});
+      const nr=String(idx);text(xn-3-tw(nr,fs,false),yy+rowH*0.3,nr,fs,false);text(xn+3,yy+rowH*0.3,dn(r.m),fs,false);
+      cols.forEach((e,i)=>{
+        if(e.gray||!e.held)return;
+        const sym=e.sym(r.m),w=tw(sym,fs,sym==='+');
+        text(xa+i*cw+(cw-w)/2,yy+rowH*0.3,sym,fs,sym==='+');
+      });
+      if(withAnteil)text(xr+3,yy+rowH*0.3,placeTxt(r),fs,top.indexOf(r.p)>=0&&r.tot>0);
+    });
+    const yb=yh-part.length*rowH;
+    cols.forEach((e,i)=>{ // Grund einer entfallenen Probe, senkrecht in der grauen Spalte
+      if(!e.gray||!e.reason)return;
+      const maxL=Math.max(20,part.length*rowH-8);let ls=Math.min(8,cw*0.62);
+      if(tw(e.reason,ls,false)>maxL)ls=Math.max(3.5,ls*maxL/tw(e.reason,ls,false));
+      text(xa+i*cw+cw/2+ls*0.35,yb+4,e.reason,ls,false,true);
+    });
+    line(x0,yh,xe,yh,0.8);line(x0,yb,xe,yb,0.8);line(x0,ys,x0,yb,0.3);
+    line(xn,yh+hdrH,xn,yb);line(xa,yh+hdrH,xa,yb);line(xr,yh+hdrH,xr,yb);line(xe,yh+hdrH,xe,yb);
+    for(let i=1;i<n;i++)line(xa+i*cw,yh+hdrH,xa+i*cw,yb,0.15);
+    for(let k=1;k<part.length;k++)line(x0,yh-k*rowH,xe,yh-k*rowH,0.1);
+    line(x0,yh+hdrH,xe,yh+hdrH,0.8);
+    pages.push(c);
+  }
+}
+
+async function deliverPdf(pages,W,H,name){
+  const bytes=makePdf(pages,W,H);
+  const file=new File([bytes],name,{type:'application/pdf'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(err){if(err&&err.name==='AbortError')return}
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function exportProbenPdf(){
+  const y=String(ui.year),t=today();
+  const ev=db.events.filter(e=>isProbe(e)&&e.date.startsWith(y)).sort((a,b)=>a.date.localeCompare(b.date));
+  const list=db.members.filter(m=>(!m.joined||m.joined<=y+'-12-31')&&(!m.left||m.left>=y+'-01-01')||ev.some(e=>e.present.includes(m.id))).sort(byName);
+  if(!ev.length||!list.length){alert('Für '+y+' gibt es noch keine Proben oder Mitglieder.');return}
+  const W=842,H=595,M=26;
+  const meas=document.createElement('canvas').getContext('2d');
+  const tw=(txt,sz,bold)=>{meas.font=(bold?'bold ':'')+sz+'px Helvetica, Arial, sans-serif';return meas.measureText(txt).width*1.04};
+  const fmtShort=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(2,4);
+  const chor=((db.settings.name||'').trim()||'Chor');
+  const pages=[];
+  pdfTable({list,pages,W,H,M,tw,fmtShort},'Anwesenheit '+chor+' '+y,ev.map(e=>({date:e.date,gray:e.cancelled,reason:e.cancelled?((e.title||'').trim()||'entfällt'):'',held:e.date<=t,
+    sym:m=>e.present.includes(m.id)?'+':e.away.includes(m.id)?'0':((m.active!==false&&inChoir(m,e.date))?'?':'/')})),false,false);
+  await deliverPdf(pages,W,H,'Chor-Proben-'+y+'.pdf');
+}
 async function exportPdf(){
   const y=String(ui.year),t=today();
   const ev=db.events.filter(e=>isProbe(e)&&e.date.startsWith(y)).sort((a,b)=>a.date.localeCompare(b.date));
@@ -1039,78 +1149,13 @@ async function exportPdf(){
   const chor=((db.settings.name||'').trim()||'Chor');
   const pages=[];
   // cols: {date, label?, gray, held, sym(m)}; Anteil = besuchte / stattgefundene (wie in der Statistik)
-  function table(title,cols,twoLine){
-    const rs=list.map(m=>{
-      const held=cols.filter(c=>c.held&&!c.gray);
-      const n=held.filter(c=>c.sym(m)==='+').length,tot=held.filter(c=>c.sym(m)!=='/').length;
-      return{m,n,tot,p:tot?Math.round(n/tot*100):-1};
-    });
-    const top=[...new Set(rs.filter(r=>r.p>0).map(r=>r.p))].sort((a,b)=>b-a).slice(0,3);
-    const placeTxt=r=>{if(!r.tot)return '-';const k=top.indexOf(r.p);return r.p+' %'+(k>=0?' ('+(k+1)+')':'')};
-    const lsz=7;
-    let hdrH=46;
-    if(twoLine){const L=Math.max(...cols.map(c=>tw(c.label,lsz,false)));hdrH=Math.min(140,Math.max(46,L+8))}
-    const topH=26,avail=H-2*M-topH-hdrH;
-    const minRow=8.2,maxRow=15;
-    const perPage=Math.max(1,Math.floor(avail/minRow));
-    const nPages=Math.ceil(rs.length/perPage),per=Math.ceil(rs.length/nPages);
-    const rowH=Math.min(maxRow,avail/per);
-    const fs=Math.min(9.5,rowH*0.66);
-    let nameW=0;rs.forEach(r=>{nameW=Math.max(nameW,tw(dn(r.m),fs,false))});nameW+=8;
-    const nrW=tw(String(rs.length),fs,false)+8;
-    let antW=tw('100 % (3)',fs,false);rs.forEach(r=>{antW=Math.max(antW,tw(placeTxt(r),fs,false))});antW+=8;
-    const n=cols.length,cw=Math.min(twoLine?26:20,(W-2*M-nrW-nameW-antW)/n);
-    const x0=M,xn=x0+nrW,xa=xn+nameW,xr=xa+cw*n,xe=xr+antW;
-    const gray='0.78 g',lite='0.91 g';
-    for(let p=0;p<nPages;p++){
-      const part=rs.slice(p*per,(p+1)*per);
-      let c='';const top0=H-M;
-      const text=(x,yy,txt,sz,b,rot)=>{c+=`BT /F${b?2:1} ${sz} Tf ${rot?`0 1 -1 0 ${x} ${yy}`:`1 0 0 1 ${x} ${yy}`} Tm (${pdfStr(txt)}) Tj ET\n`};
-      const rect=(x,yy,w,h,col)=>{c+=`${col} ${x} ${yy} ${w} ${h} re f\n0 g\n`};
-      const line=(x1,y1,x2,y2,wd)=>{c+=`${wd||0.3} w ${x1} ${y1} m ${x2} ${y2} l S\n`};
-      text(M,top0-14,title+(nPages>1?' ('+(p+1)+'/'+nPages+')':''),15,true);
-      const yh=top0-topH-hdrH,ys=top0-topH;
-      text(x0+3,yh+hdrH-fs-2,'Nr.',fs,true);text(xn+3,yh+hdrH-fs-2,'Name',fs,true);
-      cols.forEach((e,i)=>{
-        if(e.gray)rect(xa+i*cw,yh,cw,hdrH,gray);
-        if(twoLine){
-          text(xa+i*cw+cw*0.38,yh+3,fmtShort(e.date),Math.min(7.5,cw*0.3),true,true);
-          let ls=lsz;const maxL=hdrH-8;if(tw(e.label,ls,false)>maxL)ls=Math.max(4,ls*maxL/tw(e.label,ls,false));
-          text(xa+i*cw+cw*0.78,yh+3,e.label,ls,false,true);
-        }else text(xa+i*cw+cw/2+Math.min(3.2,cw*0.3),yh+3,fmtShort(e.date),Math.min(7.5,cw*0.8),true,true);
-      });
-      text(xr+3,yh+hdrH-fs-2,'Anteil',fs,true);
-      part.forEach((r,k)=>{
-        const yy=yh-(k+1)*rowH,idx=p*per+k+1;
-        if(k%2===0)rect(x0,yy,xe-x0,rowH,lite);
-        cols.forEach((e,i)=>{if(e.gray)rect(xa+i*cw,yy,cw,rowH,gray)});
-        const nr=String(idx);text(xn-3-tw(nr,fs,false),yy+rowH*0.3,nr,fs,false);text(xn+3,yy+rowH*0.3,dn(r.m),fs,false);
-        cols.forEach((e,i)=>{
-          if(e.gray||!e.held)return;
-          const sym=e.sym(r.m),w=tw(sym,fs,sym==='+');
-          text(xa+i*cw+(cw-w)/2,yy+rowH*0.3,sym,fs,sym==='+');
-        });
-        text(xr+3,yy+rowH*0.3,placeTxt(r),fs,top.indexOf(r.p)>=0&&r.tot>0);
-      });
-      const yb=yh-part.length*rowH;
-      line(x0,yh,xe,yh,0.8);line(x0,yb,xe,yb,0.8);line(x0,ys,x0,yb,0.3);
-      line(xn,yh+hdrH,xn,yb);line(xa,yh+hdrH,xa,yb);line(xr,yh+hdrH,xr,yb);line(xe,yh+hdrH,xe,yb);
-      for(let i=1;i<n;i++)line(xa+i*cw,yh+hdrH,xa+i*cw,yb,0.15);
-      for(let k=1;k<part.length;k++)line(x0,yh-k*rowH,xe,yh-k*rowH,0.1);
-      line(x0,yh+hdrH,xe,yh+hdrH,0.8);
-      pages.push(c);
-    }
-  }
+  const ctx={list,pages,W,H,M,tw,fmtShort};
+  const table=(a,b,c)=>pdfTable(ctx,a,b,c,true);
   table(chor+' - Anwesenheit in Proben '+y,ev.map(e=>({date:e.date,gray:e.cancelled,held:e.date<=t,
     sym:m=>e.present.includes(m.id)?'+':inChoir(m,e.date)?'0':'/'})),false);
   if(gl.length)table(chor+' - Anwesenheit bei Auftritten '+y,gl.map(g=>({date:g.date,label:gigTitle(g),gray:false,held:g.date<=t,
     sym:m=>g.present.includes(m.id)?'+':((m.active!==false&&inChoir(m,g.date))||marks(g).includes(m.id))?'0':'/'})),true);
-  const bytes=makePdf(pages,W,H);
-  const name='Chor-Anwesenheit-'+y+'.pdf';
-  const file=new File([bytes],name,{type:'application/pdf'});
-  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(err){if(err&&err.name==='AbortError')return}
-  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  await deliverPdf(pages,W,H,'Chor-Anwesenheit-'+y+'.pdf');
 }
 
 /* ---------- Sicherung ---------- */
@@ -1244,8 +1289,12 @@ document.addEventListener('click',ev=>{
     if(!first&&!last){alert('Bitte Vor- und Nachnamen eingeben.');return}
     ui.lastVoice=$('#mVoice').value;
     const bd=readBirth();if(bd===null){alert('Bitte Tag und Monat des Geburtstags gültig auswählen (das Jahr ist freiwillig).');return}
-    db.members.push(normMember({id:uid(),first,last,voice:ui.lastVoice,birth:bd,joined:$('#mJoined').value||'',left:$('#mLeft').value||'',active:true}));save();ui.showNewMember=false;
+    const pz=readPauses();if(pz===null)return;
+    db.members.push(normMember({id:uid(),first,last,voice:ui.lastVoice,birth:bd,joined:$('#mJoined').value||'',left:$('#mLeft').value||'',pauses:pz,active:true}));save();ui.showNewMember=false;
   }
+  else if(a==='addpause'){$('#pzList').insertAdjacentHTML('beforeend',pzRow({}));return}
+  else if(a==='rmpause'){b.closest('.pzrow').remove();return}
+  else if(a==='exportproben'){exportProbenPdf();return}
   else if(a==='newsub'){ui.showNewSub=true;ui.focus='#sFirst'}
   else if(a==='cancelnewsub'){ui.showNewSub=false}
   else if(a==='editsub'){ui.editSub=id;ui.showNewSub=false;window.scrollTo(0,0)}
@@ -1285,7 +1334,7 @@ document.addEventListener('click',ev=>{
     const first=$('#mFirst').value.trim(),last=$('#mLast').value.trim();
     if(!first&&!last){alert('Bitte Vor- und Nachnamen eingeben.');return}
     const bd=readBirth();if(bd===null){alert('Bitte Tag und Monat des Geburtstags gültig auswählen (das Jahr ist freiwillig).');return}
-    m.first=first;m.last=last;m.voice=$('#mVoice').value;m.birth=bd;m.joined=$('#mJoined').value||'';m.left=$('#mLeft').value||'';normMember(m);save();ui.editMember=null;
+    m.first=first;m.last=last;m.voice=$('#mVoice').value;m.birth=bd;const pz=readPauses();if(pz===null)return;m.pauses=pz;m.joined=$('#mJoined').value||'';m.left=$('#mLeft').value||'';normMember(m);save();ui.editMember=null;
   }
   else if(a==='togglemember'){const m=db.members.find(x=>x.id===id);m.active=m.active===false;save()}
   else if(a==='delmember'){
