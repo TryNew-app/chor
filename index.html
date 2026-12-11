@@ -90,6 +90,11 @@ nav button.on{background:var(--acc);color:#fff;font-weight:600}
 .ichips{display:grid;gap:5px}
 .ichips .chip{height:42px;font-size:15px;border-radius:10px}
 .ev.cx{opacity:.55}
+.mh{margin:14px 2px 6px;font-weight:600;color:var(--acc)}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mgrid .ev{margin:0;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:3px;min-height:72px}
+.ptile .muted{font-size:14px}
+.ptile .ptitle{font-style:italic}
 .ev.cx b{text-decoration:line-through}
 .gc{flex-wrap:nowrap;gap:8px;padding:12px 12px}
 .gc .gl{flex:1 1 0;min-width:0;overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}
@@ -284,10 +289,20 @@ const eligibleAll=e=>VOICES.flatMap(v=>eligibleFor(e,v));
 const awayCount=e=>e.away.filter(id=>db.members.some(m=>m.id===id)).length;
 function probeRow(e){
   const away=awayCount(e);
-  const sub=[esc(e.title)||'',!e.cancelled&&away?away+' abgemeldet':''].filter(Boolean).join(' · ');
-  return `<button class="ev ${e.cancelled?'cx':''}" data-a="open" data-id="${e.id}">
-    <div class="sp"><div><b>${fmt(e.date)}</b></div><div class="muted">${sub}</div></div>
-    ${e.cancelled?'<span class="badge">entfällt</span>':`<b style="min-width:70px;text-align:right">${presentCount(e)} 👥</b>`}</button>`;
+  const l2=e.cancelled?'<span class="badge">entfällt</span>':`<span>${presentCount(e)} anwesend / ${away} abgemeldet</span>`;
+  return `<button class="ev ptile ${e.cancelled?'cx':''}" data-a="open" data-id="${e.id}">
+    <b>${fmt(e.date)}</b><div class="muted">${l2}</div>${e.title?`<div class="muted ptitle">${esc(e.title)}</div>`:''}</button>`;
+}
+// Proben nach Monaten gruppiert, je zwei Kacheln pro Zeile
+function probeMonths(list,desc){
+  const mon=[];
+  list.forEach(e=>{const k=e.date.slice(0,7);let g=mon.find(x=>x.k===k);if(!g){g={k,items:[]};mon.push(g)}g.items.push(e)});
+  mon.sort((a,b)=>desc?b.k.localeCompare(a.k):a.k.localeCompare(b.k));
+  return mon.map(g=>{
+    const items=g.items.sort((a,b)=>a.date.localeCompare(b.date));
+    const name=new Date(g.k+'-15T12:00:00').toLocaleDateString('de-DE',{month:'long'});
+    return `<div class="mh">${name}</div><div class="mgrid">${items.map(probeRow).join('')}</div>`;
+  }).join('');
 }
 function viewProben(){
   const y=String(ui.year),t=today();
@@ -315,8 +330,8 @@ function viewProben(){
   }else h+=`<div class="row" style="margin:12px 0"><button class="btn sp" data-a="new">+ Neue Probe</button><button class="btn sec" data-a="bulk">Ganzes Jahr anlegen</button></div>`;
   if(pr.length)h+=`<button class="btn sec wide" data-a="exportproben" style="margin-bottom:8px">Anwesenheit ${y} exportieren (PDF)</button>`;
   if(!pr.length)h+=`<div class="muted" style="margin-top:16px">Noch keine Proben in ${y}.</div>`;
-  if(up.length)h+=`<h2 style="margin-top:18px">Anstehend</h2>`+up.map(probeRow).join('');
-  if(past.length)h+=`<h2 style="margin-top:18px">Vergangen</h2>`+past.map(probeRow).join('');
+  if(up.length)h+=`<h2 style="margin-top:18px">Anstehend</h2>`+probeMonths(up,false);
+  if(past.length)h+=`<h2 style="margin-top:18px">Vergangen</h2>`+probeMonths(past,true);
   if(old.length)h+=`<h2 style="margin-top:22px">Alte Einträge</h2><div class="muted">Früher unter „Termine“ eingetragene Konzerte und Gottesdienste. Sie zählen nicht in der Statistik. Lege sie unter „Auftritte“ neu an und lösche sie danach hier.</div>`+
     old.map(e=>`<button class="ev" data-a="open" data-id="${e.id}"><div class="sp"><div><b>${fmt(e.date)}</b></div><div class="muted">${esc(e.title)||''}</div></div><span class="badge ${e.type}">${TYPES[e.type]||''}</span><b style="min-width:70px;text-align:right">${presentCount(e)} 👥</b></button>`).join('');
   return h;
