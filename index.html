@@ -212,9 +212,9 @@ let db=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern ist fehlgeschlagen. Bitte mache eine Sicherung.')}}
 let ui={tab:'proben',year:new Date().getFullYear(),eventId:null,showNew:false,showBulk:false,bulkYear:new Date().getFullYear()+(new Date().getMonth()>=8?1:0),editMember:null,showNewMember:false,gigId:null,showNewGig:false,listMode:false,listSel:[],listPieces:false,listTitle:'Termine Jakobuschor',pieceId:null,showNewPiece:false,pf:{title:'',composer:'',extra:'',cat:'Allgemein'},pfMsg:'',rf:{q:'',composer:'',cat:''},shareImg:null,lastVoice:'Sopran',focus:null};
 
-const isFormerSub=x=>!!x.left&&x.left<=today();
+const isFormerSub=x=>!!x.left&&x.left<today();
 const subOk=(x,d)=>(!x.joined||x.joined<=d)&&(!x.left||d<=x.left);
-const isFormer=m=>!!m.left&&m.left<=today();
+const isFormer=m=>!!m.left&&m.left<today();
 const inChoir=(m,d)=>(!m.joined||m.joined<=d)&&(!m.left||d<=m.left);
 const activeMembers=()=>db.members.filter(m=>m.active!==false&&!isFormer(m));
 const getEvent=()=>db.events.find(e=>e.id===ui.eventId);
